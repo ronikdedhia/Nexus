@@ -14,7 +14,7 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     env:
       NEXUS_URL: ${{ secrets.NEXUS_URL }}
       NEXUS_ADMIN_API_KEY: ${{ secrets.NEXUS_ADMIN_API_KEY }}
@@ -30,10 +30,12 @@ jobs:
           fi
       - name: SLA sweep
         if: steps.check.outputs.configured == 'true'
-        # --max-time 120 covers a sleeping host's cold start
+        # --max-time 120 covers a sleeping host's cold start. The host's edge sometimes answers 429
+        # within a second (the app's own limiter doesn't cover these routes); --retry backs off (honoring Retry-After) on 429/5xx/timeouts.
+        # --fail-with-body prints the error response so the cause shows up in the log.
         run: |
-          curl -fsS --max-time 120 -X POST -H "X-API-Key: $NEXUS_ADMIN_API_KEY" "$NEXUS_URL/tickets/sla-breaches/escalate"
+          curl -sS --fail-with-body --max-time 120 --retry 5 --retry-max-time 300 -X POST -H "X-API-Key: $NEXUS_ADMIN_API_KEY" "$NEXUS_URL/tickets/sla-breaches/escalate"
       - name: Daily digest
         if: steps.check.outputs.configured == 'true' && (github.event.schedule == '0 9 * * *' || github.event_name == 'workflow_dispatch')
         run: |
-          curl -fsS --max-time 120 -X POST -H "X-API-Key: $NEXUS_ADMIN_API_KEY" "$NEXUS_URL/ops/digest"
+          curl -sS --fail-with-body --max-time 120 --retry 5 --retry-max-time 300 -X POST -H "X-API-Key: $NEXUS_ADMIN_API_KEY" "$NEXUS_URL/ops/digest"
