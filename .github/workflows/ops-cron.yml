@@ -28,14 +28,13 @@ jobs:
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.configured == 'true'
       - name: SLA sweep
         if: steps.check.outputs.configured == 'true'
-        # --max-time 120 covers a sleeping host's cold start. The host's edge sometimes answers 429
-        # within a second (the app's own limiter doesn't cover these routes); --retry backs off (honoring Retry-After) on 429/5xx/timeouts.
-        # --fail-with-body prints the error response so the cause shows up in the log.
-        run: |
-          curl -sS --fail-with-body --max-time 120 --retry 5 --retry-max-time 300 -X POST -H "X-API-Key: $NEXUS_ADMIN_API_KEY" "$NEXUS_URL/tickets/sla-breaches/escalate"
+        # A Cloudflare bot challenge from the host's edge is logged as a warning, not a failure.
+        # See .github/scripts/ops-call.sh.
+        run: .github/scripts/ops-call.sh /tickets/sla-breaches/escalate
       - name: Daily digest
         if: steps.check.outputs.configured == 'true' && (github.event.schedule == '0 9 * * *' || github.event_name == 'workflow_dispatch')
-        run: |
-          curl -sS --fail-with-body --max-time 120 --retry 5 --retry-max-time 300 -X POST -H "X-API-Key: $NEXUS_ADMIN_API_KEY" "$NEXUS_URL/ops/digest"
+        run: .github/scripts/ops-call.sh /ops/digest
